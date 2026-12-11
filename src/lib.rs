@@ -26,9 +26,9 @@
 //! is found, its position in the queue must be updated.  This is possible
 //! in O(log n) time with a HashHeap.
 //!
-//! Three versions of the data structure are provided.
+//! Four versions of the data structure are provided.
 //! **Their documentation are found under structs
-//! [HashHeap], [ConstHashHeap] and [HashHeapSet].** 
+//! [HashHeap], [RcHashHeap], [ConstHashHeap] and [HashHeapSet].** 
 //!
 //! Because the mutation of values will require them to be repositioned in
 //! the heap, certain expected methods are not available, including `get_mut`
@@ -113,6 +113,9 @@ pub use consthashheap::*;
 
 pub mod hashheapset;
 pub use hashheapset::*;
+
+pub mod rchashheap;
+pub use rchashheap::*;
 
 const DEFAULTCAP: usize = 16;
 
@@ -836,4 +839,13 @@ mod tests {
         //assert_eq!(set.pop(),Some('B'));        
         //assert_eq!(set.peek(),Some(&'C'));                
     } //it_works
+    #[test]    
+    fn rctest() {
+       let kv = vec![("mary",3.5), ("larz",2.9), ("narx",1.8), ("parv",2.6)];
+        let mut hh = RcHashHeap::heapify(kv,true);
+        hh.insert("oarw",3.2);
+        assert_eq!(hh.pop(),Some(("mary",3.5)));
+        assert_eq!(hh.pop(),Some(("oarw",3.2)));
+        assert_eq!(hh.pop(),Some(("larz",2.9)));
+    }
 } //tests module
