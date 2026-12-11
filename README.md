@@ -60,3 +60,4 @@ many performance enhancements.
 
 Version 0.3 adds a set alternative (to map).
 
+Version 0.3.2 adds a version that uses Rc underneath.
