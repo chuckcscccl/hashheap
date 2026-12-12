@@ -94,6 +94,35 @@ impl<K:Hash+Eq,V:PartialOrd> RcHashHeap<K,V> {
     else { None }
   }
 
+  /// Either compute a new value for owned key when there's no previous value,
+  /// or modify the existing value if there is one.  Returns false if
+  /// a modification was made and true if no previous value existed.
+  /// For example, `.and_compute(|opt|opt.map(|x|x+1).unwrap_or(0))` will
+  /// either increment the existing value by 1 and return false, or insert
+  /// value 0 for the key and return true.
+  pub fn and_compute<F:FnOnce(Option<V>)->V>(&mut self, key:K, f:F) -> bool
+  {
+    if let Some(j) = self.map.get(&key) {
+       let i = *j;
+       let last = self.heap.len()-1;
+       let (rk,v) = self.heap.swap_remove(i);
+       let val = f(Some(v));
+       self.heap.push((rk,val));
+       self.heap.swap(i,last);
+       let k = self.swapup(i);
+       if k==i { self.swapdown(i); }
+       false
+    }
+    else {
+      let val = f(None);
+      let rk = Rc::new(key);
+      self.heap.push((Rc::clone(&rk),val));
+      self.map.insert(rk,self.heap.len()-1);
+      self.swapup(self.heap.len()-1);
+      true
+    }
+  }
+
   /// Modifies the value associated with the key.  It automatically adjusts
   /// the position of the new entry in the heap.  Returns true on success and
   /// false if the key was not found.  This operation runs in O(log n) plus the
