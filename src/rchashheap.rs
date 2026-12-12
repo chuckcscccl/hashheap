@@ -253,6 +253,14 @@ impl<'t,K:Hash+Eq,V:PartialOrd> Iterator for RcPriorityStream<'t,K,V> {
   }
 }
 
+impl<K: Hash + Eq, V: PartialOrd> core::ops::Index<&K> for RcHashHeap<K,V> {
+    type Output = V;
+    fn index(&self, index: &K) -> &Self::Output {
+        self.get(index).expect("key not found")
+    }
+} //impl Index
+
+
 fn test() {
   let kv = vec![("mary",3.5), ("larz",2.9), ("narx",1.8), ("parv",2.6)];
   let mut hh = RcHashHeap::heapify(kv,true);
