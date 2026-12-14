@@ -19,7 +19,8 @@ impl<K:Hash+Eq,V:PartialOrd> RcHashHeap<K,V> {
 
   /// Creates RcHashHeap with requested capacity.  The boolean argument mh
   /// determines if it will be a max heap (true) or min heap (false).
-  pub fn with_capacity(cap:usize, mh:bool) -> Self {
+  pub fn with_capacity(mut cap:usize, mh:bool) -> Self {
+    if cap<2 { cap=2; }
     RcHashHeap { map:HashMap::with_capacity(cap), heap:Vec::with_capacity(cap), maxheap:mh }
   }
   /// Conveniently creates a new maxheap with capacity 16.
@@ -99,7 +100,8 @@ impl<K:Hash+Eq,V:PartialOrd> RcHashHeap<K,V> {
   /// a modification was made and true if no previous value existed.
   /// For example, `.and_compute(|opt|opt.map(|x|x+1).unwrap_or(0))` will
   /// either increment the existing value by 1 and return false, or insert
-  /// value 0 for the key and return true.
+  /// value 0 for the key and return true.  This operation is O(log n) plus
+  /// the cost of calling the closure.
   pub fn and_compute<F:FnOnce(Option<V>)->V>(&mut self, key:K, f:F) -> bool
   {
     if let Some(j) = self.map.get(&key) {
@@ -237,11 +239,21 @@ impl<K:Hash+Eq,V:PartialOrd> RcHashHeap<K,V> {
     false
   }
 
-  /// Creates an immutable iterator over the structure in no particular order,
-  /// except that the first key-value iterated will be of the highest priority.
+  /// Creates an immutable iterator over all key-value pairs in the
+  /// structure in no particular order, except that the first
+  /// key-value iterated will be of the highest priority.
   pub fn iter<'t>(&'t self) -> impl Iterator<Item=(&'t K,&'t V)> {
-    self.heap.iter().map(|(rk,v)|(&**rk,v))
+  self.heap.iter().map(|(rk,v)|(&**rk,v)) }
+
+  /// Creates an immutable iterator over all keys.
+  pub fn iter_keys<'t>(&'t self) -> impl Iterator<Item=(&'t K)> {
+    self.heap.iter().map(|(rk,_)|&**rk)
   }
+
+  /// Creates an immutable iterator over all values.
+  pub fn iter_vals<'t>(&'t self) -> impl Iterator<Item=(&'t V)> {
+    self.heap.iter().map(|(_,v)|v)
+  }  
 
   /// Creates a destructive iterator over the structure by repeatedly calling
   /// .pop().  This returns a stream of key-values from highest to lowest
@@ -250,7 +262,7 @@ impl<K:Hash+Eq,V:PartialOrd> RcHashHeap<K,V> {
     RcPriorityStream { heap : self }
   }
 
-  /// Creates a min- or max-heap (depending on mh) from an iterator over
+  /// Creates a max- or min-heap (depending on mh) from an iterator over
   /// key-value pairs using the heapify algorithm.  This operation costs O(n).
   pub fn heapify<I:IntoIterator<Item=(K,V)>>(iter : I, mh:bool) -> Self {
     let mut hh = if mh {Self::new_maxheap()} else {Self::new_minheap()};
