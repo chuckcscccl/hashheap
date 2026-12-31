@@ -118,6 +118,8 @@ pub mod rchashheap;
 pub use rchashheap::*;
 
 const DEFAULTCAP: usize = 16;
+// A former heap slot whose key storage was reused by top_swap.
+const VACANT_VALUE_INDEX: usize = usize::MAX;
 
 //// independent functions for heap indices:
 fn left(i: usize) -> usize {
@@ -259,29 +261,16 @@ impl<KT: Hash + Eq, VT: PartialOrd> HashHeap<KT, VT> {
         let h0 = h;
         let mut collisions = 0;
         let mut reuse = None;
-        while let Some((ki, vi)) = self.kmap.get(&h) {
-            match &self.keys[*ki] {
-                Some(key2) if key2 == key => {
-                    return (h, true);
-                }
-                None => {
-                    // rehash, set reuse
-                    if let None = reuse {
-                        reuse = Some(h);
-                    }
-                    collisions += 1;
-                    //self.tc+=1;
-                    h = (self.rehash)(h0, collisions);
-                }
-                Some(_) => {
-                    //rehash, includes case where key entry is None
-                    collisions += 1;
-                    //self.tc+=1;
-                    h = (self.rehash)(h0, collisions);
-                }
-            } //match
-        } //while let
-        reuse.map_or((h, false), |g| (g, false))
+        while let Some(&(ki, vi)) = self.kmap.get(&h) {
+            if vi == VACANT_VALUE_INDEX || self.keys[ki].is_none() {
+                reuse.get_or_insert(h);
+            } else if self.keys[ki].as_ref() == Some(key) {
+                return (h, true);
+            }
+            collisions += 1;
+            h = (self.rehash)(h0, collisions);
+        }
+        (reuse.unwrap_or(h), false)
     } //findslot returns index for insert, and bool indicating exact key match
       //Here, index refers to index of kmap, not of heap vector
 
@@ -354,8 +343,11 @@ impl<KT: Hash + Eq, VT: PartialOrd> HashHeap<KT, VT> {
         }
         // get info about top value
         let (_, it) = &self.vals[0];
-        let (tki, tvi) = *self.kmap.get(it).unwrap();
-        assert!(tvi == 0);
+        let (tki, tvi) = self.kmap.get_mut(it).unwrap();
+        assert_eq!(*tvi, 0);
+        // Keep the probe chain intact, but retire the old slot before reusing its key.
+        *tvi = VACANT_VALUE_INDEX;
+        let tki = *tki;
         let mut newkey = Some(key);
         let mut newval = (val, h);
         core::mem::swap(&mut newkey, &mut self.keys[tki]);
@@ -847,5 +839,20 @@ mod tests {
         assert_eq!(hh.pop(),Some(("mary",3.5)));
         assert_eq!(hh.pop(),Some(("oarw",3.2)));
         assert_eq!(hh.pop(),Some(("larz",2.9)));
+    }
+
+    #[test]
+    fn top_swap_preserves_colliding_keys_after_sifting() {
+        let mut heap = HashHeap::<u8, i32>::new_minheap();
+        assert!(heap.set_hash(|key| usize::from(*key % 2)));
+        heap.insert(2, 1);
+        heap.insert(4, 2);
+
+        assert_eq!(heap.top_swap(6, 3), Some((2, 1)));
+        assert_eq!(heap.get(&6), Some(&3));
+        assert_eq!(heap.get(&4), Some(&2));
+        assert!(!heap.contains_key(&2));
+        assert_eq!(heap.remove(&6), Some((6, 3)));
+        assert_eq!(heap.pop(), Some((4, 2)));
     }
 } //tests module
